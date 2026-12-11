@@ -1,6 +1,6 @@
 import importlib
 import json
-import urllib
+import urllib.parse
 import uuid
 import mimetypes
 # Import the R4 classes
@@ -140,6 +140,22 @@ def update_mime_type(doc: dict) -> dict:
     return doc
 
 
+DRS_IDENTIFIER_SYSTEM = 'https://dataguids.org'
+
+
+def keep_drs_identifier(doc: dict) -> dict:
+    """Copy DRS URIs from content.profile (R5 only) to identifier."""
+    identifiers = doc.get('identifier', [])
+    for content in doc.get('content', []):
+        for profile in content.get('profile', []):
+            uri = profile.get('valueUri')
+            if uri and not any(i.get('value') == uri for i in identifiers):
+                identifiers.append({'system': DRS_IDENTIFIER_SYSTEM, 'value': uri})
+    if identifiers:
+        doc['identifier'] = identifiers
+    return doc
+
+
 def create_assay_refactor_docs(assay_id: str, patient_reference: str, specimen_references: list[str], assay_documents: list[dict], base='R4') -> dict:
     """
     Create an R4B `Assay`, adjusting the `DocumentReference` to have the patient as the subject and the assay as a related context.
@@ -209,8 +225,9 @@ def create_assay_refactor_docs(assay_id: str, patient_reference: str, specimen_r
         else:
             # make it a R4B document
             # these fields don't exist in R4B
-            del doc['version']
-            del doc['content'][0]['profile']
+            doc.pop('version', None)
+            keep_drs_identifier(doc)
+            doc['content'][0].pop('profile', None)
 
             # set reference to Assay in context.related
             if 'context' not in doc:
